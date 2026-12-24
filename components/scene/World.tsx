@@ -24,19 +24,19 @@ export interface View {
   shade: string; // colour of the strip's pad
   homes: number;
   treated: boolean;
+  choosing: boolean; // both products on show, none picked yet
+  working: boolean; // chlorine is in the tank and the wait is running
   frame: number; // share of the screen above the sheet
 }
 
-const TREATING: Step[] = ['wait'];
-const TANK_STEPS: Step[] = ['home', 'tank', 'dose', 'wait', 'done', 'nothing', 'clean', 'high'];
-const BRIGHT: Step[] = ['home', 'done', 'nothing', 'high'];
+const TANK_STEPS: Step[] = ['boot', 'welcome', 'home', 'tank', 'level', 'dose', 'wait', 'done', 'nothing', 'clean', 'high'];
+const BRIGHT: Step[] = ['boot', 'welcome', 'home', 'done', 'nothing', 'high'];
 
 /** Seconds since this dose went in, or a large number when the app was reopened later. */
 export const since = (v: View) => (v.step === 'wait' ? Math.max(0, RULES.waitMinutes * 60 - (v.endAt - Date.now()) / 1000) : 1e6);
 
 function waterColor(v: View) {
-  if (v.treated || BRIGHT.includes(v.step)) return POOL.treated;
-  if (v.step !== 'wait') return POOL.untreated;
+  if (!v.working) return v.treated || BRIGHT.includes(v.step) ? POOL.treated : POOL.untreated;
   const left = clamp((v.endAt - Date.now()) / (RULES.waitMinutes * 60e3), 0, 1);
   return new THREE.Color(POOL.untreated).lerp(new THREE.Color(POOL.treated), 1 - left * left * 0.9);
 }
@@ -55,7 +55,7 @@ function RoundTank({ view, opened }: { view: View; opened: boolean }) {
     <group ref={ref}>
       <mesh geometry={shell} castShadow receiveShadow><meshStandardMaterial color="#1c63e0" roughness={0.42} side={THREE.DoubleSide} /></mesh>
       <Water pool={pool} y={S.TANK.floor} height={1.52} level={view.level} color={() => waterColor(view)} amp={() => (since(view) < 4 ? 0.05 : 0.012)} />
-      <Bubbles on={TREATING.includes(view.step)} radius={0.8} y={0.16} height={Math.max(0.1, view.level * 1.45)} />
+      <Bubbles on={view.working} radius={0.8} y={0.16} height={Math.max(0.1, view.level * 1.45)} />
       <Lid opened={opened} at={[0, 2.09, 0]} away={[-0.86, 1.93, 0.28]} />
     </group>
   );
@@ -81,7 +81,7 @@ function BoxTank({ view, opened }: { view: View; opened: boolean }) {
       <Block size={[bar, H, t]} at={[(W - bar) / 2, H / 2, (D - t) / 2]} color={wall} />
       <mesh position={[0, H + 0.098, 0]} rotation-x={-Math.PI / 2}><circleGeometry args={[0.4, 40]} /><meshStandardMaterial color="#0c2f73" /></mesh>
       <Water pool={pool} y={t} height={H - t - 0.14} level={view.level} color={() => waterColor(view)} amp={() => (since(view) < 4 ? 0.05 : 0.012)} />
-      <Bubbles on={TREATING.includes(view.step)} radius={Math.min(W, D) * 0.4} y={t + 0.03} height={Math.max(0.1, view.level * (H - 0.3))} />
+      <Bubbles on={view.working} radius={Math.min(W, D) * 0.4} y={t + 0.03} height={Math.max(0.1, view.level * (H - 0.3))} />
       <Lid opened={opened} at={[0, H + 0.14, 0]} away={[-W / 2 + 0.24, H + 0.32, 0.3]} />
     </group>
   );
@@ -96,6 +96,21 @@ function Lid({ opened, at, away }: { opened: boolean; at: V3; away: V3 }) {
     ref.current!.rotation.z = p * 0.72;
   });
   return <group ref={ref}><mesh geometry={g} castShadow><meshStandardMaterial color="#1452c8" roughness={0.45} side={THREE.DoubleSide} /></mesh></group>;
+}
+
+/** Shows that the water can be moved. */
+function Handle({ show, x, y }: { show: boolean; x: number; y: number }) {
+  const ref = useRef<THREE.Group>(null), calm = use(Calm);
+  useFrame(({ clock }, dt) => { ref.current!.position.y = ease(ref.current!.position.y, y, 6, dt, calm) + (calm ? 0 : Math.sin(clock.elapsedTime * 3) * 0.0015); });
+  return (
+    <group ref={ref} position={[x, y, 0.75]}>
+      <Pop show={show}>
+        <mesh><sphereGeometry args={[0.2, 28, 20]} /><meshStandardMaterial color="#ffc61a" roughness={0.4} /></mesh>
+        <mesh position={[0, 0.33, 0]}><coneGeometry args={[0.14, 0.18, 24]} /><meshStandardMaterial color="#1452c8" roughness={0.45} /></mesh>
+        <mesh position={[0, -0.33, 0]} rotation-x={Math.PI}><coneGeometry args={[0.14, 0.18, 24]} /><meshStandardMaterial color="#1452c8" roughness={0.45} /></mesh>
+      </Pop>
+    </group>
+  );
 }
 
 /** The dose above the open tank. When the wait starts, it goes in. */
@@ -144,11 +159,11 @@ function Dosing({ view, top, surface }: { view: View; top: number; surface: numb
 function Shelf({ view }: { view: View }) {
   const turn = useRef<THREE.Group>(null), calm = use(Calm);
   useFrame(({ clock }) => { turn.current!.rotation.y = calm ? -0.2 : Math.sin(clock.elapsedTime * 0.7) * 0.34 - 0.08; });
-  const one = view.step === 'label' || view.step === 'refuse';
+  const one = !view.choosing && (view.step === 'label' || view.step === 'refuse');
   return (
     <>
-      <Pop show={view.step === 'product' || view.step === 'reading'} at={[-0.78, 0, 0.1]}><group rotation-y={0.18}><Bottle look="bleach" big="5%" /></group></Pop>
-      <Pop show={view.step === 'product' || view.step === 'reading'} at={[0.82, 0, 0]}><group rotation-y={-0.16}><Jar big="8.68 g" /></group></Pop>
+      <Pop show={view.choosing} at={[-0.78, 0, 0.1]}><group rotation-y={0.18}><Bottle look="bleach" big="5%" /></group></Pop>
+      <Pop show={view.choosing} at={[0.82, 0, 0]}><group rotation-y={-0.16}><Jar big="8.68 g" /></group></Pop>
       <group ref={turn}>
         <Pop show={one && view.look !== 'tablet'} size={1.12}><Bottle look={view.look === 'scented' ? 'scented' : 'bleach'} big={view.big} /></Pop>
         <Pop show={one && view.look === 'tablet'} size={1.12}><Jar big={view.big} /></Pop>
@@ -159,7 +174,7 @@ function Shelf({ view }: { view: View }) {
 }
 
 function Check({ view }: { view: View }) {
-  const on = view.step === 'water' || view.step === 'test';
+  const on = ['water', 'test', 'guide'].includes(view.step);
   const cup = useRef<THREE.Group>(null), strip = useRef<THREE.Group>(null), clockIn = useRef(9), calm = use(Calm);
   useFrame(({ clock }, dt) => {
     const showStrip = on && view.strip;
@@ -175,7 +190,7 @@ function Check({ view }: { view: View }) {
   });
   return (
     <>
-      <Pop show={on}><group ref={cup}><Glass color={view.treated ? POOL.treated : '#9ad3cf'} /></group></Pop>
+      <Pop show={on}><group ref={cup}><Glass color={view.treated ? POOL.treated : '#74bfb6'} /></group></Pop>
       <Pop show={on && view.strip}><group ref={strip}><Strip shade={view.shade} /></group></Pop>
     </>
   );
@@ -288,7 +303,7 @@ export function World({ view }: { view: View }) {
   const round = view.shape === 'round';
   return (
     <>
-      <Sun glad={step === 'done' || step === 'nothing' || step === 'home'} />
+      <Sun glad={['done', 'nothing', 'boot', 'welcome'].includes(step)} />
       <Cloud at={[-3.6, 4.7, -10]} size={0.95} speed={0.05} />
       <Cloud at={[-0.6, 3.6, -11]} size={0.5} speed={0.08} />
       <Cloud at={[5.8, 3.5, -10.5]} size={0.7} speed={0.06} />
@@ -309,6 +324,7 @@ export function World({ view }: { view: View }) {
         <Pop show={!round} at={[0, 0.22, 0]}><BoxTank view={view} opened={opened} /></Pop>
       </Pop>
       <Dosing view={view} top={(round ? 2.1 : boxTop) + 0.28} surface={0.3 + view.level * (round ? 1.52 : boxTop - 0.24)} />
+      <Handle show={step === 'level'} x={round ? 1.22 : 1.36} y={0.34 + view.level * (round ? 1.52 : boxTop - 0.24)} />
       <Shelf view={view} />
       <Check view={view} />
       <Pop show={area}>{HOUSES.map((h, i) => <House key={i} {...h} i={i} on={i < view.homes} />)}</Pop>

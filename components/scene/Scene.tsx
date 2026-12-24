@@ -14,21 +14,23 @@ export interface Drag { yaw: number; held: boolean }
 type Shot = { y: number; w: number; h: number; tilt: number };
 const TANK: Shot = { y: 1.24, w: 3.5, h: 3.0, tilt: 0.16 };
 const SHOTS: Record<Step, Shot> = {
-  home: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 },
+  boot: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 }, welcome: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 }, home: { y: 1.28, w: 3.4, h: 3.0, tilt: 0.14 },
+  level: { y: 1.24, w: 3.3, h: 2.9, tilt: 0.14 },
   tank: TANK, wait: { y: 1.3, w: 3.3, h: 3.2, tilt: 0.18 },
   dose: { y: 1.92, w: 3.6, h: 4.3, tilt: 0.14 },
   done: { ...TANK, h: 3.3 }, nothing: { ...TANK, h: 3.3 }, clean: TANK, high: TANK,
   product: { y: 0.98, w: 3.5, h: 2.5, tilt: 0.13 }, reading: { y: 0.98, w: 3.5, h: 2.5, tilt: 0.13 },
   label: { y: 1.12, w: 2.4, h: 2.7, tilt: 0.1 }, refuse: { y: 1.16, w: 3, h: 3.0, tilt: 0.1 },
   water: { y: 1.02, w: 2.6, h: 2.5, tilt: 0.16 }, test: { y: 1.02, w: 2.6, h: 2.5, tilt: 0.16 },
+  guide: { y: 1.08, w: 2.4, h: 2.6, tilt: 0.12 },
   area: { y: 1.0, w: 5.4, h: 2.9, tilt: 0.3 },
 };
 
-const HEADER = 54; // pixels kept clear for the buttons at the top
+const HEADER = 50; // pixels kept clear for the buttons at the top
 
 // Step back while the dose goes in, then move close to the water
 const POUR: Shot = { y: 2.1, w: 3.9, h: 4.9, tilt: 0.14 };
-const STRIP: Shot = { y: 1.2, w: 2.4, h: 2.55, tilt: 0.12 };
+const STRIP: Shot = { y: 1.08, w: 2.4, h: 2.6, tilt: 0.12 };
 function shotOf(v: View) {
   if (v.step === 'wait' && since(v) < 3.2) return POUR;
   return (v.step === 'water' || v.step === 'test') && v.strip ? STRIP : SHOTS[v.step];
@@ -36,7 +38,7 @@ function shotOf(v: View) {
 
 function Lens({ view, dragRef, calm }: { view: View; dragRef: RefObject<Drag>; calm: boolean }) {
   const now = useRef<(Shot & { frame: number; yaw: number }) | null>(null);
-  useFrame(({ camera, size, clock }, dt) => {
+  useFrame(({ camera, size, clock, scene }, dt) => {
     const goal = shotOf(view), cam = camera as THREE.PerspectiveCamera;
     const n = (now.current ??= { ...goal, frame: view.frame, yaw: 0 });
     for (const k of ['y', 'w', 'h', 'tilt'] as const) n[k] = ease(n[k], goal[k], 4.5, dt, calm);
@@ -47,6 +49,9 @@ function Lens({ view, dragRef, calm }: { view: View; dragRef: RefObject<Drag>; c
     // Fit the subject between the header and the sheet
     const seen = size.height * n.frame - HEADER, t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const far = Math.max((n.h / 2 / t) * (size.height / seen), n.w / 2 / t / (size.width / size.height));
+    // Haze belongs to the skyline, however far back a small screen pushes the camera
+    const haze = scene.fog as THREE.Fog | null;
+    if (haze) { haze.near = Math.max(14, far + 3); haze.far = haze.near + 20; }
     const yaw = n.yaw + (calm ? 0 : Math.sin(clock.elapsedTime * 0.35) * 0.05);
     cam.position.set(Math.sin(yaw) * Math.cos(n.tilt) * far, n.y + Math.sin(n.tilt) * far, Math.cos(yaw) * Math.cos(n.tilt) * far);
     cam.lookAt(0, n.y, 0);

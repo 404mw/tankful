@@ -6,13 +6,18 @@ Karachi homes are told to add one chlorine tablet per 1,000 gallons. The two com
 
 ## What it does
 
-1. **Tank.** Enter gallons or litres, or measure a round or box tank in feet. The 3D tank fills to match.
-2. **Product.** Photograph the label, or type it in. AI reads it, the person types the strength, and the two must agree.
-3. **Water check.** By smell, or with a chlorine **test strip**: match the free chlorine pad to the chart on your pack and pick the number.
-4. **Dose.** The amount in millilitres or tablets, with the working shown.
-5. **Wait and check again.** A 30-minute timer that survives a closed phone, then a second check by smell or strip.
+1. **Tank, once.** Enter gallons or litres, or measure a round or box tank in feet. It is saved on the phone.
+2. **New water.** Drag the water in the 3D tank to show how much came in. Only new water is dosed.
+3. **Product.** Photograph the label, answer one question at a time, or tap "Same as last time". AI reads the label, the person types the strength, and the two must agree.
+4. **Water check.** By smell, or with a chlorine **test strip**: match the free chlorine pad to the chart on your pack and pick the number.
+5. **Dose.** The amount in millilitres or tablets, with the working shown.
+6. **Wait and check again.** A 30-minute timer that survives a closed phone, then a second check by smell or strip.
 
 It refuses scented, weak, old, unlabelled or non-drinking-water products, and says why. It never suggests a third dose. When five homes in an area report new water within 24 hours, everyone there sees an alert.
+
+## Made for a phone
+
+Three tabs (Home, Area alerts, Guide), a sheet that pulls up and down, its own number pad, a light tap you can feel on Android, and the phone's own back button. It can be added to the home screen, and works without internet after the first visit. Past doses stay on the phone and can be deleted in Guide.
 
 ## Run it
 

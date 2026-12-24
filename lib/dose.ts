@@ -84,6 +84,12 @@ export function volumeLitres(tank: Partial<Tank>): number | null {
   return base * n('depth') * RULES.litresPerCubicFoot;
 }
 
+/** Only new water needs treating, so the dose is for a share of the tank. */
+export function newWater(tankLitres: number | null, share: number): number | null {
+  if (tankLitres === null || !positive(share)) return null;
+  return tankLitres * Math.min(1, share);
+}
+
 export function checkVolume(litres: number | null): Result<VolumeProblem> {
   if (litres === null) return { ok: false, reason: 'volumeMissing' };
   if (litres < RULES.minLitres) return { ok: false, reason: 'volumeSmall' };
@@ -114,6 +120,21 @@ export function checkProduct(product: Partial<Product>): Result<Refusal> {
     return { ok: true };
   }
   return refuse('notChlorine');
+}
+
+/**
+ * Checks the answers given so far, so a clear reason to refuse shows at once.
+ * Questions not reached yet (null) count as fine here. checkProduct still refuses them at the end.
+ */
+export function checkSoFar(product: Partial<Product>): Result<Refusal> {
+  if (!product.kind) return { ok: true };
+  const strength = product.kind === 'bleach' ? product.pct : product.tabletMg;
+  if (strength === '' || strength === undefined) {
+    if (product.scented === 'yes') return { ok: false, reason: 'scented' };
+    if (product.kind === 'tablet' && product.forWater === 'no') return { ok: false, reason: 'purpose' };
+    return product.kind === 'other' ? { ok: false, reason: 'notChlorine' } : { ok: true };
+  }
+  return checkProduct({ ...product, scented: product.scented ?? 'no', old: product.old ?? 'no', forWater: product.forWater ?? 'yes' });
 }
 
 /** Round to an amount a person can measure at home. */

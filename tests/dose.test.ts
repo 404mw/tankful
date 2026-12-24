@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  RULES, STRIP_STOPS, afterCheck, areaAlert, checkProduct, checkVolume, doseStep, stripLevel, volumeLitres,
+  RULES, STRIP_STOPS, afterCheck, areaAlert, checkProduct, checkSoFar, checkVolume, doseStep, newWater, stripLevel, volumeLitres,
   type Product,
 } from '../lib/dose.ts';
 
@@ -58,6 +58,32 @@ test('unsafe or unclear products are refused', () => {
   assert.equal(reason(tablet(33)), 'tabletSmall');
   assert.equal(reason({ kind: 'other' }), 'notChlorine');
   assert.equal(reason({}), 'notChlorine');
+});
+
+test('only new water is dosed', () => {
+  assert.equal(newWater(5000, 1), 5000);
+  assert.equal(newWater(5000, 0.5), 2500);
+  assert.equal(newWater(5000, 1.4), 5000); // never more than the tank holds
+  assert.equal(newWater(5000, 0), null);
+  assert.equal(newWater(null, 1), null);
+  assert.equal(amount(newWater(5000, 0.5)!, bleach(5)), 50);
+  assert.deepEqual(checkVolume(newWater(1000, 0.1)), { ok: false, reason: 'volumeSmall' });
+});
+
+test('a clear problem is refused as soon as it is known', () => {
+  const reason = (p: Partial<Product>) => { const r = checkSoFar(p); return r.ok ? null : r.reason; };
+  const blank = { pct: '', tabletMg: '', scented: null, old: null, forWater: null } as const;
+  assert.equal(reason({ ...blank, kind: null }), null);
+  assert.equal(reason({ ...blank, kind: 'other' }), 'notChlorine');
+  assert.equal(reason({ ...blank, kind: 'bleach' }), null);
+  assert.equal(reason({ ...blank, kind: 'bleach', scented: 'yes' }), 'scented');
+  assert.equal(reason({ ...blank, kind: 'bleach', pct: 5 }), null);
+  assert.equal(reason({ ...blank, kind: 'bleach', pct: 12 }), 'strong');
+  assert.equal(reason({ ...blank, kind: 'bleach', pct: 5, scented: 'unsure' }), 'unsure');
+  assert.equal(reason({ ...blank, kind: 'tablet', forWater: 'no' }), 'purpose');
+  assert.equal(reason({ ...blank, kind: 'tablet', tabletMg: 33 }), 'tabletSmall');
+  // Passing so far is not the same as passing: the final check still needs every answer
+  assert.equal(checkProduct({ ...blank, kind: 'bleach', pct: 5 }).ok, false);
 });
 
 test('strip readings use the WHO target and limit', () => {

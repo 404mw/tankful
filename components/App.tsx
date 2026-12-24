@@ -1,80 +1,82 @@
 'use client';
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from 'react';
 import { RULES, checkVolume } from '@/lib/dose';
 import { SAMPLES } from '@/lib/reader';
 import { STRIP_COLORS } from '@/lib/strip-colors';
-import { act, areasOf, canGoBack, doseOf, litresOf, useApp, type State, type Step } from '@/lib/store';
+import { TABS, act, areasOf, canGoBack, doseOf, isTab, sizeOf, underWay, useApp, type State, type Step } from '@/lib/store';
 import { WORDS, fill } from '@/lib/words';
+import type { View } from './scene/World';
 import { SCREENS } from './screens';
 import Stage from './Stage';
-import type { View } from './scene/World';
-import { Icon } from './ui';
+import { Icon, Sheet, type IconName } from './ui';
 
-// Share of the screen the 3D scene gets. The sheet takes the rest.
-const SPACE: Record<Step, number> = {
-  home: 0.53, tank: 0.37, product: 0.35, reading: 0.4, label: 0.27, water: 0.285, dose: 0.36, wait: 0.5, test: 0.285,
-  done: 0.38, nothing: 0.4, clean: 0.36, high: 0.36, refuse: 0.36, area: 0.32,
-};
 const CANVAS = 0.6; // the canvas never changes size, so moving the sheet costs nothing
 const MOOD: Partial<Record<Step, string>> = { refuse: 'stop', clean: 'warn', high: 'warn', done: 'glad', nothing: 'glad' };
-const STEPS: Step[][] = [['tank'], ['product', 'reading', 'label', 'refuse'], ['water', 'nothing', 'high'], ['dose'], ['wait', 'test', 'done', 'clean']];
+const SKY: Record<string, string> = { stop: '#ff9c8a', warn: '#ffc04d', glad: '#4fc0ff' };
+const PHASES: Step[][] = [['tank', 'level'], ['product', 'reading', 'label', 'refuse'], ['water', 'nothing', 'high'], ['dose'], ['wait', 'test', 'done', 'clean']];
+const TAB_ICON: Record<(typeof TABS)[number], IconName> = { home: 'tank', area: 'homes', guide: 'guide' };
 
-// The smell check has few words, so the glass gets more room
-const spaceOf = (s: State) => (['water', 'test'].includes(s.step) && s.method === 'smell' ? 0.48 : SPACE[s.step]);
+const SHORT = '(max-height: 720px)';
+const watchShort = (f: () => void) => { const m = matchMedia(SHORT); m.addEventListener('change', f); return () => m.removeEventListener('change', f); };
+const useShort = () => useSyncExternalStore(watchShort, () => matchMedia(SHORT).matches, () => false);
 
-function viewOf(s: State): View {
-  const litres = litresOf(s), { tank, product: p, step } = s;
+function viewOf(s: State, space: number): View {
+  const size = sizeOf(s), { tank, product: p, step } = s;
+  // Bigger tanks look fuller while the size is being typed. After that, the level is the real share.
   let level = 0.1;
-  if (checkVolume(litres).ok) level = 0.28 + 0.62 * (Math.log(litres! / RULES.minLitres) / Math.log(RULES.maxLitres / RULES.minLitres));
-  else if (litres) level = litres < RULES.minLitres ? 0.14 : 0.97;
-  if (step === 'home') level = 0.72;
+  if (checkVolume(size).ok) level = 0.28 + 0.62 * (Math.log(size! / RULES.minLitres) / Math.log(RULES.maxLitres / RULES.minLitres));
+  else if (size) level = size < RULES.minLitres ? 0.14 : 0.97;
+  if (step === 'home' || step === 'welcome' || step === 'boot') level = 0.72;
+  if (['level', 'dose', 'wait', 'done', 'nothing', 'high'].includes(step)) level = 0.03 + s.share * 0.92;
   if (step === 'clean') level = 0.12;
   const n = (v: string | number) => Number(v) || 0;
   const measured = tank.mode === 'measure', round = !measured || tank.shape === 'round';
-  const size = measured && n(tank.depth) && (round ? n(tank.across) : n(tank.length) && n(tank.width))
+  const real = measured && n(tank.depth) && (round ? n(tank.across) : n(tank.length) && n(tank.width))
     ? (round ? [n(tank.across), n(tank.depth) * 1.2, n(tank.across)] : [n(tank.length), n(tank.depth) * 1.2, n(tank.width)]) as [number, number, number] : null;
-  // Real depth sets the proportions, so show a measured tank mostly full
-  if (size && litres && step !== 'clean' && step !== 'home') level = 0.8;
+  if (real && step === 'tank') level = 0.8;
   const d = doseOf(s);
   const isTablet = p.kind === 'tablet';
   const scented = p.kind === 'other' || p.scented === 'yes';
   const grams = p.tabletSize === 'other' ? (p.tabletMg ? `${p.tabletMg} mg` : '?') : p.tabletSize ? `${p.tabletSize} g` : '?';
   return {
-    step, size, level, shape: round ? 'round' : 'box',
+    step, size: real, level, shape: round ? 'round' : 'box',
     look: isTablet ? 'tablet' : scented ? 'scented' : 'bleach',
     // The model never shows the number AI read while the person is still typing theirs
     big: isTablet ? grams : p.pct ? `${p.pct}%` : step === 'refuse' && s.reading?.strength_percent ? `${s.reading.strength_percent}%` : '?%',
+    choosing: step === 'product' || step === 'reading' || (step === 'label' && !p.kind),
     dose: d.ok ? d : null,
     endAt: s.endAt,
-    strip: s.method === 'strip',
-    shade: STRIP_COLORS.get(s.strip ?? 0)!,
+    working: underWay(s) && (step === 'wait' || step === 'home'),
+    strip: s.method === 'strip' || step === 'guide',
+    shade: STRIP_COLORS.get(step === 'guide' ? 1 : s.strip ?? 0)!,
     homes: Math.min(5, areasOf(s)[0].homes),
-    treated: step === 'test' || step === 'done',
-    frame: (spaceOf(s) + 0.012) / CANVAS,
+    treated: step === 'test' || step === 'done' || step === 'guide',
+    frame: (Math.min(space, CANVAS) + 0.012) / CANVAS,
   };
 }
 
 export default function App() {
-  const s = useApp(), t = WORDS[s.lang];
-  const view = viewOf(s), space = spaceOf(s);
-  const { body, foot } = SCREENS[s.step](s);
-  const sheet = useRef<HTMLDivElement>(null);
-  const at = STEPS.findIndex((group) => group.includes(s.step));
-  const litres = litresOf(s);
-  const back = canGoBack(s), away = s.step !== 'home';
+  const s = useApp(), t = WORDS[s.lang], short = useShort();
+  const { space: [tall, small], body, foot, fit } = SCREENS[s.step](s);
+  const space = short ? small : tall;
+  const scroll = useRef<HTMLDivElement>(null);
+  const mood = MOOD[s.step], tab = isTab(s.step), away = !['boot', 'welcome', 'home'].includes(s.step);
+  const phase = PHASES.findIndex((group) => group.includes(s.step));
+  const screen = s.step === 'label' ? `label-${s.asks[s.at]}` : s.step;
 
   useEffect(() => {
     document.documentElement.lang = s.lang;
     document.documentElement.dir = s.lang === 'ur' ? 'rtl' : 'ltr';
   }, [s.lang]);
+  // The phone's status bar takes the colour of the sky
+  useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', SKY[mood ?? ''] ?? '#7fd2ff'); }, [mood]);
 
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    sheet.current?.scrollTo(0, 0);
-    sheet.current?.focus({ preventScroll: true });
-  }, [s.step]);
+    scroll.current?.focus({ preventScroll: true });
+  }, [screen]);
 
   // The phone's own back button moves one step back instead of leaving the app
   useEffect(() => {
@@ -84,6 +86,13 @@ export default function App() {
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
   }, [away]);
+
+  const toastId = s.toast?.id;
+  useEffect(() => {
+    if (!toastId) return;
+    const id = setTimeout(act.hush, 2600);
+    return () => clearTimeout(id);
+  }, [toastId]);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' || !navigator.serviceWorker) return;
@@ -100,21 +109,38 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app" data-mood={MOOD[s.step]} data-step={s.step} style={{ '--space': space, '--canvas': CANVAS } as CSSProperties}>
-      <Stage view={view}>
-        {['tank', 'dose'].includes(s.step) && litres !== null && <p className="tag"><b>{Math.round(Math.min(litres, 9999999)).toLocaleString('en-US')}</b> {t.litresTab}</p>}
+    <div className="app" data-mood={mood} data-step={s.step} data-way={s.way} style={{ '--space': space, '--canvas': CANVAS } as CSSProperties}>
+      <Stage view={viewOf(s, space)} share={s.step === 'level' ? s.share : null} onShare={act.share}>
+        {s.step === 'level' && <p className="tag">{t.levelHint}</p>}
       </Stage>
-      <header>
-        {back ? <button type="button" className="round" onClick={act.back} aria-label={t.back}><Icon name="back" /></button> : null}
-        <strong className="brand">{t.app}</strong>
-        {s.step !== 'area' && s.step !== 'home' && <button type="button" className={`round ${areasOf(s)[0].alert ? 'alert' : ''}`} onClick={act.area} aria-label={t.openArea}><Icon name="homes" /></button>}
-        <button type="button" className="round lang" onClick={act.lang} aria-label={t.switchTo} lang={s.lang === 'en' ? 'ur' : 'en'}>{t.langName}</button>
-      </header>
-      <main className="sheet">
-        {at >= 0 && <div className="steps" role="img" aria-label={fill(t.steps, { n: at + 1, total: STEPS.length })}>{STEPS.map((_, i) => <i key={i} className={i <= at ? 'on' : ''} />)}</div>}
-        <div className="scroll" ref={sheet} tabIndex={-1} key={s.step}>{body}</div>
+      <div className="splash" aria-hidden="true"><b>Tankful</b></div>
+
+      {s.step !== 'boot' && s.step !== 'welcome' && (
+        <header>
+          {tab ? <strong className="brand">{t.app}</strong> : (
+            <>
+              {canGoBack(s) && <button type="button" className="round" onClick={act.back} aria-label={t.back}><Icon name="back" /></button>}
+              <div className="phases" role="img" aria-label={fill(t.steps, { n: phase + 1, total: PHASES.length })}>{PHASES.map((_, i) => <i key={i} className={i < phase ? 'past' : i === phase ? 'now' : ''} />)}</div>
+            </>
+          )}
+          <button type="button" className="round lang" onClick={() => act.lang()} aria-label={t.switchTo} lang={s.lang === 'en' ? 'ur' : 'en'}>{t.langName}</button>
+        </header>
+      )}
+
+      <Sheet label={t.more} screen={screen} grip={!fit && s.step !== 'boot' && s.step !== 'welcome'}>
+        <div key={screen} className={`scroll ${fit ? 'fit' : ''}`} ref={scroll} tabIndex={-1}>{body}</div>
         {foot && <div className="foot">{foot}</div>}
-      </main>
+        {tab && <div className="tab-space" />}
+      </Sheet>
+
+      <nav className={`tabbar ${tab ? '' : 'away'}`} aria-label={t.tabs} inert={!tab}>
+        {TABS.map((name) => (
+          <button key={name} type="button" aria-current={s.step === name ? 'page' : undefined} onClick={() => act.tab(name)}>
+            <span><Icon name={TAB_ICON[name]} />{name === 'area' && areasOf(s)[0].alert && <em />}</span>{{ home: t.tabHome, area: t.openArea, guide: t.tabGuide }[name]}
+          </button>
+        ))}
+      </nav>
+      <div className="toast" role="status">{s.toast && <p key={s.toast.id}><Icon name="check" />{s.toast.text}</p>}</div>
     </div>
   );
 }
