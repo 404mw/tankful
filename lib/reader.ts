@@ -1,6 +1,9 @@
 // Turns a label photo into plain facts. Gemini does the reading on the server (app/api/read-label).
 import type { Answer, Product } from './dose.ts';
 
+/** The photo button uses a demo photo. Set NEXT_PUBLIC_REAL_CAMERA=1 to open the phone's camera instead. */
+export const REAL_CAMERA = process.env.NEXT_PUBLIC_REAL_CAMERA === '1';
+
 export const LABEL_KINDS = ['chlorine_bleach', 'water_tablet', 'other_tablet', 'other_cleaner', 'unclear'] as const;
 
 export interface Reading {
@@ -18,12 +21,13 @@ const unknown: Omit<Reading, 'kind' | 'product_name'> = {
   strength_percent: null, tablet_grams: null, available_chlorine_mg: null, for_drinking_water: null, scented: null, added_cleaner: null,
 };
 
-export const SAMPLES = {
-  plain: { src: '/samples/plain.jpg', words: 'samplePlain', saved: { ...unknown, kind: 'chlorine_bleach', product_name: 'Saadha', strength_percent: 5, scented: false, added_cleaner: false } },
-  scented: { src: '/samples/scented.jpg', words: 'sampleScented', saved: { ...unknown, kind: 'other_cleaner', product_name: 'Phool', strength_percent: 3, scented: true, added_cleaner: true } },
-  tablet: { src: '/samples/tablet.jpg', words: 'sampleTablet', saved: { ...unknown, kind: 'water_tablet', product_name: 'Aabtab', tablet_grams: 8.68, available_chlorine_mg: 5000, for_drinking_water: true } },
-} as const satisfies Record<string, { src: string; words: string; saved: Reading }>;
-export type SampleKey = keyof typeof SAMPLES;
+/** Demo photos, in the order the button uses them. The products are made up. */
+export const DEMOS = [
+  { src: '/samples/plain.jpg', saved: { ...unknown, kind: 'chlorine_bleach', product_name: 'Saadha', strength_percent: 5, scented: false, added_cleaner: false } },
+  { src: '/samples/scented.jpg', saved: { ...unknown, kind: 'other_cleaner', product_name: 'Phool', strength_percent: 3, scented: true, added_cleaner: true } },
+  { src: '/samples/tablet.jpg', saved: { ...unknown, kind: 'water_tablet', product_name: 'Aabtab', tablet_grams: 8.68, available_chlorine_mg: 5000, for_drinking_water: true } },
+] as const satisfies readonly { src: string; saved: Reading }[];
+export type Demo = (typeof DEMOS)[number];
 
 /** Anything the model returns is reduced to these exact types before the app sees it. */
 export function cleanReading(raw: unknown): Reading {
@@ -65,31 +69,34 @@ async function askServer(blob: Blob): Promise<Reading> {
 }
 
 /**
- * A sample falls back to its saved reading, and the app says so on screen.
+ * A demo photo falls back to its saved reading, and the app says so on screen.
  * A real photo never does: the person is asked to type the details in.
  */
-export async function readLabel(blob: Blob, sample: SampleKey | null): Promise<{ reading: Reading; saved: boolean }> {
+export async function readLabel(blob: Blob, demo: Demo | null): Promise<{ reading: Reading; saved: boolean }> {
   try {
     return { reading: await askServer(blob), saved: false };
   } catch (error) {
-    if (sample) return { reading: SAMPLES[sample].saved, saved: true };
+    if (demo) return { reading: demo.saved, saved: true };
     throw error;
   }
 }
 
 export const blankProduct = (): Product => ({ kind: null, pct: '', tabletSize: null, tabletMg: '', scented: null, old: null, forWater: null });
 
-/** What the reading means for the questions in the form. null = the person must answer. */
-export function toProduct(r: Reading): Product {
+/**
+ * What the reading means for the questions in the form. null = the person must answer.
+ * A demo photo may refuse a product, but it never answers a safety question for a real bottle.
+ */
+export function toProduct(r: Reading, demo = false): Product {
   const mixed = Boolean(r.scented || r.added_cleaner);
   const known = r.scented === false && r.added_cleaner === false;
-  const scented: Answer = mixed ? 'yes' : known ? 'no' : null;
+  const scented: Answer = mixed ? 'yes' : known && !demo ? 'no' : null;
   const product = { ...blankProduct(), scented };
   if (r.kind === 'chlorine_bleach') product.kind = 'bleach';
   else if (r.kind === 'other_cleaner') product.kind = mixed ? 'bleach' : 'other';
   else if (r.kind === 'water_tablet' || r.kind === 'other_tablet') {
     product.kind = 'tablet';
-    product.forWater = r.for_drinking_water ? 'yes' : 'no';
+    product.forWater = r.for_drinking_water ? (demo ? null : 'yes') : 'no';
   }
   return product;
 }

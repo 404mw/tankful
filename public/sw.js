@@ -1,5 +1,5 @@
 // Keeps Tankful working without internet after the first visit.
-const CACHE = 'tankful-1';
+const CACHE = 'tankful-2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(

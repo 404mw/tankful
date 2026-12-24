@@ -7,7 +7,7 @@ import type { Dose } from '@/lib/dose';
 import { RULES } from '@/lib/dose';
 import type { Step } from '@/lib/store';
 import {
-  Block, Bottle, Bubbles, Calm, Glass, Jar, NoSign, POOL, Pop, Strip, Tablet, Water, clamp, ease, useGeometry, type Look, type V3,
+  Block, Bottle, Bubbles, Calm, Glass, Jar, NamePlate, NoSign, POOL, Pop, Strip, Tablet, Water, clamp, ease, useGeometry, type Look, type V3,
 } from './parts';
 import * as S from './shapes';
 
@@ -25,12 +25,13 @@ export interface View {
   homes: number;
   treated: boolean;
   choosing: boolean; // both products on show, none picked yet
+  name: string; // the tank's label, shown on a plate at home
   working: boolean; // chlorine is in the tank and the wait is running
   frame: number; // share of the screen above the sheet
 }
 
-const TANK_STEPS: Step[] = ['boot', 'welcome', 'home', 'tank', 'level', 'dose', 'wait', 'done', 'nothing', 'clean', 'high'];
-const BRIGHT: Step[] = ['boot', 'welcome', 'home', 'done', 'nothing', 'high'];
+const TANK_STEPS: Step[] = ['boot', 'welcome', 'home', 'name', 'tank', 'level', 'dose', 'wait', 'done', 'nothing', 'clean', 'high'];
+const BRIGHT: Step[] = ['boot', 'welcome', 'home', 'name', 'done', 'nothing', 'high'];
 
 /** Seconds since this dose went in, or a large number when the app was reopened later. */
 export const since = (v: View) => (v.step === 'wait' ? Math.max(0, RULES.waitMinutes * 60 - (v.endAt - Date.now()) / 1000) : 1e6);
@@ -320,6 +321,7 @@ export function World({ view }: { view: View }) {
       <Pop show={tank}>
         <Block size={[2.5, 0.22, 2.3]} at={[0, 0.11, 0]} color="#ffffff" rough={0.9} />
         <Pipe points={[[1.95, 0, -0.9], [1.95, 1.4, -0.9], [1.9, 1.86, -0.8], [1.5, 1.95, -0.6], [0.62, 1.95, -0.4]]} />
+        <Pop show={Boolean(view.name)} at={[0, 0.13, 1.19]}><NamePlate name={view.name} /></Pop>
         <Pop show={round} at={[0, 0.22, 0]}><RoundTank view={view} opened={opened} /></Pop>
         <Pop show={!round} at={[0, 0.22, 0]}><BoxTank view={view} opened={opened} /></Pop>
       </Pop>

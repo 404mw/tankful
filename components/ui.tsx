@@ -26,13 +26,14 @@ const PATHS = {
   phone: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM12 8v6M9.5 11.7 12 14.2l2.5-2.5',
   bin: 'M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  plus: 'M12 5v14M5 12h14',
   again: 'M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 4v4.5H15',
 };
 export type IconName = keyof typeof PATHS;
 export const Icon = ({ name }: { name: IconName }) => <svg className={`icon i-${name}`} viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 
-export const Button = ({ onClick, children, kind = 'main', icon }: { onClick: () => void; children: ReactNode; kind?: 'main' | 'second'; icon?: IconName }) => (
-  <button type="button" className={`btn ${kind}`} onClick={onClick}>{icon && <Icon name={icon} />}<span>{children}</span></button>
+export const Button = ({ onClick, children, kind = 'main', icon, off = false }: { onClick: () => void; children: ReactNode; kind?: 'main' | 'second'; icon?: IconName; off?: boolean }) => (
+  <button type="button" className={`btn ${kind}`} onClick={onClick} disabled={off}>{icon && <Icon name={icon} />}<span>{children}</span></button>
 );
 export const TextButton = ({ onClick, children, icon }: { onClick: () => void; children: ReactNode; icon?: IconName }) => (
   <button type="button" className="text-btn" onClick={onClick}>{icon && <Icon name={icon} />}{children}</button>
@@ -56,9 +57,9 @@ export function Tabs<T extends string>({ name, label, options, value, onPick }: 
 }
 
 /** Big answers. One tap answers and moves on. */
-export const Answers = <T extends string>({ options, onPick }: { options: readonly { value: T; text: string; note?: string; icon?: IconName }[]; onPick: (v: T) => void }) => (
-  <div className="answers">{options.map(({ value, text, note, icon }) => (
-    <button key={value} type="button" onClick={() => onPick(value)}>{icon && <i className="badge"><Icon name={icon} /></i>}<span>{text}{note && <small>{note}</small>}</span><Icon name="next" /></button>
+export const Answers = <T extends string>({ options, onPick }: { options: readonly { value: T; text: string; note?: string; icon?: IconName; on?: boolean }[]; onPick: (v: T) => void }) => (
+  <div className="answers">{options.map(({ value, text, note, icon, on }) => (
+    <button key={value} type="button" className={on ? 'on' : ''} onClick={() => onPick(value)}>{icon && <i className="badge"><Icon name={icon} /></i>}<span>{text}{note && <small>{note}</small>}</span><Icon name="next" /></button>
   ))}</div>
 );
 
@@ -116,7 +117,7 @@ export function Listen({ lang, what }: { lang: Lang; what: Speech }) {
   };
   return (
     <div className="listen">
-      <button type="button" className={on ? 'on' : ''} onClick={press}><Icon name={on ? 'stop' : 'sound'} />{on ? t.stop : t.listen}</button>
+      <button type="button" className={on ? 'on' : ''} onClick={press}><Icon name={on ? 'stop' : 'sound'} /><span>{on ? t.stop : t.listen}</span></button>
       {silent && <div className="note" role="status"><p>{t.noVoice}</p><p lang="ur" dir="rtl">{spoken(what)}</p></div>}
     </div>
   );

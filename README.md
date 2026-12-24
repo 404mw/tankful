@@ -6,10 +6,10 @@ Karachi homes are told to add one chlorine tablet per 1,000 gallons. The two com
 
 ## What it does
 
-1. **Tank, once.** Enter gallons or litres, or measure a round or box tank in feet. It is saved on the phone.
-2. **New water.** Drag the water in the 3D tank to show how much came in. Only new water is dosed.
-3. **Product.** Photograph the label, answer one question at a time, or tap "Same as last time". AI reads the label, the person types the strength, and the two must agree.
-4. **Water check.** By smell, or with a chlorine **test strip**: match the free chlorine pad to the chart on your pack and pick the number.
+1. **Tanks, once each.** Name each tank (Roof, Underground, Kitchen, or your own name) and enter its size, or measure it in feet. Each tank keeps its own timer and past doses.
+2. **Water check first.** New water came? Check it by smell or with a chlorine **test strip**: match the free chlorine pad to the chart on your pack and pick the number. If there is enough chlorine, it ends here.
+3. **Product.** Read the label with AI, type it in, or tap "Same as last time". Anything that rules a product out is asked on one screen, before any typing. The person types the strength, and it must agree with what AI read.
+4. **How much water.** Drag the water in the 3D tank. Only new water is dosed. If a tablet is too strong for that much water, the app says so while you drag.
 5. **Dose.** The amount in millilitres or tablets, with the working shown.
 6. **Wait and check again.** A 30-minute timer that survives a closed phone, then a second check by smell or strip.
 
@@ -30,13 +30,15 @@ npm test         # the dose, strip and alert rules
 npm run build && npm start
 ```
 
+**The photo button uses a demo photo.** In this version it does not open a camera. Each press uses the next of three made-up products (plain bleach, a scented cleaner, tablets), sends that picture to Gemini, and marks the result "Demo photo". A demo photo can refuse a product, but it never answers a safety question for you. To use the phone's real camera, set `NEXT_PUBLIC_REAL_CAMERA=1` and build again.
+
 To turn on the label reader and Urdu voice, copy `.env.example` to `.env.local` and add a Gemini key. Everything else works without it. To deploy, import the repo in Vercel and set `GEMINI_API_KEY` there.
 
 ## Where AI is used, and where it is not
 
 | Job | Done by |
 | --- | --- |
-| Reading a label photo | Gemini, through `app/api/read-label` |
+| Reading a label photo | Gemini, through `app/api/read-label`. Without a key, a demo photo shows a reading saved earlier, and the app says so |
 | Speaking Urdu | Gemini, then the phone's own Urdu voice, then on-screen text |
 | Every dose, limit, refusal and strip result | Plain code in `lib/dose.ts`, with tests |
 
@@ -63,7 +65,7 @@ Sources: [WHO chlorination guide](https://iris.who.int/server/api/core/bitstream
 
 ## What is sample data
 
-The area reports are made-up examples, labelled in the app. A report you add stays on your own phone. The three sample labels are drawings, not real products.
+The area reports are made-up examples, labelled in the app. A report you add stays on your own phone. The three products in the demo photos are drawings, not real products.
 
 ## Built with
 

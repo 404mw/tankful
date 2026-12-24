@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  RULES, STRIP_STOPS, afterCheck, areaAlert, checkProduct, checkSoFar, checkVolume, doseStep, newWater, stripLevel, volumeLitres,
+  RULES, STRIP_STOPS, afterCheck, areaAlert, checkProduct, checkSoFar, checkVolume, doseStep, leastWater, newWater, stripLevel, volumeLitres,
   type Product,
 } from '../lib/dose.ts';
 
@@ -82,8 +82,20 @@ test('a clear problem is refused as soon as it is known', () => {
   assert.equal(reason({ ...blank, kind: 'bleach', pct: 5, scented: 'unsure' }), 'unsure');
   assert.equal(reason({ ...blank, kind: 'tablet', forWater: 'no' }), 'purpose');
   assert.equal(reason({ ...blank, kind: 'tablet', tabletMg: 33 }), 'tabletSmall');
+  assert.equal(reason({ ...blank, kind: 'bleach', old: 'yes' }), 'old');
+  assert.equal(reason({ ...blank, kind: 'tablet', old: 'unsure' }), 'unsure');
   // Passing so far is not the same as passing: the final check still needs every answer
   assert.equal(checkProduct({ ...blank, kind: 'bleach', pct: 5 }).ok, false);
+});
+
+test('the least water for a tablet matches the dose rule', () => {
+  for (const mg of [500, 1000, 5000]) {
+    const least = leastWater(mg), tablet = { kind: 'tablet', tabletMg: mg, old: 'no', forWater: 'yes' } as const;
+    assert.equal(doseStep(Math.max(least, 200), tablet).ok, true);
+    if (least > 220) assert.deepEqual(doseStep(least - 20, tablet), { ok: false, reason: 'tankSmall' });
+  }
+  assert.equal(leastWater(5000), 3340);
+  assert.equal(leastWater(''), 0);
 });
 
 test('strip readings use the WHO target and limit', () => {

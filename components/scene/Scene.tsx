@@ -14,8 +14,8 @@ export interface Drag { yaw: number; held: boolean }
 type Shot = { y: number; w: number; h: number; tilt: number };
 const TANK: Shot = { y: 1.24, w: 3.5, h: 3.0, tilt: 0.16 };
 const SHOTS: Record<Step, Shot> = {
-  boot: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 }, welcome: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 }, home: { y: 1.28, w: 3.4, h: 3.0, tilt: 0.14 },
-  level: { y: 1.24, w: 3.3, h: 2.9, tilt: 0.14 },
+  boot: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 }, welcome: { y: 1.5, w: 3.5, h: 3.9, tilt: 0.12 }, home: { y: 1.14, w: 3.4, h: 3.3, tilt: 0.14 },
+  level: { y: 1.24, w: 3.3, h: 2.9, tilt: 0.14 }, name: { y: 1.28, w: 3.4, h: 3.0, tilt: 0.14 },
   tank: TANK, wait: { y: 1.3, w: 3.3, h: 3.2, tilt: 0.18 },
   dose: { y: 1.92, w: 3.6, h: 4.3, tilt: 0.14 },
   done: { ...TANK, h: 3.3 }, nothing: { ...TANK, h: 3.3 }, clean: TANK, high: TANK,

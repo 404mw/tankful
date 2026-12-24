@@ -1,15 +1,17 @@
 'use client';
 
-import Image from 'next/image';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { buzz } from '@/lib/buzz';
-import { RULES, STRIP_STOPS, stripLevel, type Dose } from '@/lib/dose';
+import { RULES, STRIP_STOPS, TABLET_SIZES, leastWater, stripLevel, type Dose } from '@/lib/dose';
 import { install, useInstall } from '@/lib/install';
-import { SAMPLES, type SampleKey } from '@/lib/reader';
+import { REAL_CAMERA } from '@/lib/reader';
 import { STRIP_COLORS } from '@/lib/strip-colors';
-import { act, areasOf, doseOf, litresOf, reportedToday, sizeOf, underWay, type State, type Step } from '@/lib/store';
-import { WORDS, amountWords, fill, type Lang, type Speech } from '@/lib/words';
-import { Answers, Button, Icon, Listen, NumberPad, Row, Tabs, TextButton, type IconName, type Slot } from './ui';
+import {
+  MAX_TANKS, TANK_NAMES, act, areasOf, courseOf, doseOf, litresOf, reportedToday, sizeOf, tankOf, treating,
+  type Course, type State, type Step,
+} from '@/lib/store';
+import { WORDS, amountWords, fill, tankName, type Lang, type Speech } from '@/lib/words';
+import { Answers, Button, Icon, NumberPad, Row, Tabs, TextButton, type IconName, type Slot } from './ui';
 
 const nice = (n: number) => Math.round(n).toLocaleString('en-US');
 const halves = (n: number) => { const h = Math.max(1, Math.round(n * 2)); return `${h > 1 ? Math.floor(h / 2) : ''}${h % 2 ? '½' : ''}`; };
@@ -21,6 +23,7 @@ export interface Screen {
   space: [tall: number, short: number]; // share of the screen for the 3D scene, on tall and short phones
   body: ReactNode;
   foot?: ReactNode;
+  say?: Speech; // what "Listen in Urdu" reads out
   fit?: boolean; // fills the sheet exactly instead of scrolling
 }
 type Make = (s: State) => Screen;
@@ -55,7 +58,7 @@ function Seen({ s, fix = true }: { s: State; fix?: boolean }) {
     <div className="seen">
       {/* eslint-disable-next-line @next/next/no-img-element -- a photo taken on this phone */}
       <img src={s.photo} alt="" />
-      <p><small>{t.aiFacts}</small>{facts.join(' · ')}{s.saved && <small>{t.aiStored}</small>}</p>
+      <p><small>{t.aiFacts}{s.demo && ` · ${t.demoPhoto}`}</small>{facts.join(' · ')}{s.saved && <small>{t.aiStored}</small>}</p>
       {fix && <button type="button" onClick={act.wrongRead}>{t.notRight}</button>}
     </div>
   );
@@ -65,8 +68,10 @@ const SAFETY: IconName[] = ['nomix', 'child', 'clock'];
 const Safety = ({ s }: { s: State }) => <ul className="facts">{w(s).before.map((x, i) => <li key={x}><Icon name={SAFETY[i]} />{x}</li>)}</ul>;
 const Still = ({ s }: { s: State }) => <><h2>{w(s).stillTitle}</h2><ul className="facts">{w(s).still.map((x) => <li key={x}><Icon name="shield" />{x}</li>)}</ul></>;
 
-function CameraButton({ s }: { s: State }) {
+/** Acts as if the photo was just taken. With REAL_CAMERA on, it opens the phone's camera instead. */
+function PhotoButton({ s }: { s: State }) {
   const input = useRef<HTMLInputElement>(null);
+  if (!REAL_CAMERA) return <Button icon="camera" onClick={act.snap}>{w(s).camera}</Button>;
   return (
     <>
       <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => {
@@ -94,9 +99,30 @@ function Clock({ endAt }: { endAt: number }) {
   );
 }
 
+/** One chip for each tank, with a mark on those that are being treated. */
+function Tanks({ s }: { s: State }) {
+  const t = w(s), now = useNow(1000), on = useRef<HTMLButtonElement>(null);
+  // Bring the chosen tank into view, sideways only
+  useEffect(() => {
+    const chip = on.current, row = chip?.parentElement;
+    if (row) row.scrollLeft = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2;
+  }, [s.tankId, s.tanks.length]);
+  return (
+    <div className="tanks" role="group" aria-label={t.myTanks}>
+      {s.tanks.map((k) => (
+        <button key={k.id} ref={k.id === s.tankId ? on : null} type="button" aria-pressed={k.id === s.tankId} onClick={() => act.pick(k.id)}>
+          <span dir="auto">{tankName(s.lang, k.name)}</span>
+          {k.course && <em className={k.course.endAt > now ? '' : 'due'}><i>{k.course.endAt > now ? t.working : t.timeUp}</i></em>}
+        </button>
+      ))}
+      {s.tanks.length < MAX_TANKS && <button type="button" className="add" onClick={act.addTank} aria-label={t.addTank}><Icon name="plus" /><span>{t.newTank}</span></button>}
+    </div>
+  );
+}
+
 /** The treatment under way, on the home screen. */
-function UnderWay({ s }: { s: State }) {
-  const t = w(s), left = Math.max(0, Math.ceil((s.endAt - useNow(500)) / 1000));
+function UnderWay({ s, course }: { s: State; course: Course }) {
+  const t = w(s), left = Math.max(0, Math.ceil((course.endAt - useNow(500)) / 1000));
   return (
     <button type="button" className={`live ${left ? '' : 'due'}`} onClick={act.begin}>
       <span>{left ? t.working : t.timeUp}{left > 0 && <b role="timer">{clock(left)}</b>}</span><Icon name="next" />
@@ -115,8 +141,7 @@ function StripScale({ s }: { s: State }) {
     act.strip(STRIP_STOPS[Math.max(0, Math.min(STRIP_STOPS.length - 1, i))]);
   };
   return (
-    <div className="strip">
-      <ol className="moves">{t.stripSteps.map((x) => <li key={x}>{x}</li>)}</ol>
+    <>
       <fieldset className="scale">
         <legend>{t.stripPick}</legend>
         <div onPointerDown={slide} onPointerMove={slide}>{STRIP_STOPS.map((n) => (
@@ -127,7 +152,8 @@ function StripScale({ s }: { s: State }) {
         ))}</div>
       </fieldset>
       <p className="fine">{t.stripGuide} {t.stripBetween}</p>
-    </div>
+      <ol className="moves">{t.stripSteps.map((x) => <li key={x}>{x}</li>)}</ol>
+    </>
   );
 }
 
@@ -141,14 +167,14 @@ function Verdict({ s }: { s: State }) {
 function check(s: State, after: boolean): Screen {
   const t = w(s), strip = s.method === 'strip';
   return {
-    space: strip ? [0.26, 0.17] : after ? [0.46, 0.38] : [0.53, 0.46],
+    say: strip ? { key: 'strip' } : after ? { key: 'smell' } : undefined,
+    space: strip ? [0.24, 0.15] : after ? [0.46, 0.38] : [0.52, 0.42],
     body: (
       <>
         <h1>{after ? t.testTitle : t.waterTitle}</h1>
         <Tabs name="method" label={t.waterTitle} value={s.method} onPick={act.method} options={[['smell', t.bySmell], ['strip', t.byStrip]]} />
         {strip ? <StripScale s={s} /> : <p className="lead">{after ? t.testAsk : t.smellAsk} {after ? t.testIntro : t.smellIntro}</p>}
         <Bad s={s} />
-        {(strip || after) && <Listen key={s.method} lang={s.lang} what={{ key: strip ? 'strip' : 'smell' }} />}
       </>
     ),
     foot: strip ? <><Verdict s={s} /><Button onClick={act.stripDone}>{t.stripUse}</Button></> : (
@@ -170,13 +196,13 @@ const stripRead = (s: State) => s.strip !== null && fill(w(s).stripRead, { n: s.
 
 /** Screens that end a treatment share one layout. */
 function ending(s: State, title: string, lead: string, say: Speech, soft: ReactNode, foot: ReactNode): Screen {
-  return { space: [0.33, 0.25], body: <><h1>{title}</h1><p className="lead">{lead}</p>{soft && <p className="soft">{soft}</p>}<Listen lang={s.lang} what={say} /><Still s={s} /></>, foot };
+  return { say, space: [0.33, 0.25], body: <><h1>{title}</h1><p className="lead">{lead}</p>{soft && <p className="soft">{soft}</p>}<Still s={s} /></>, foot };
 }
 
 function GuideBody({ s }: { s: State }) {
   const t = w(s), can = useInstall(), [sure, setSure] = useState(false);
   const Part = ({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) => (
-    <details name="guide"><summary><i className="badge"><Icon name={icon} /></i>{title}</summary><div>{children}</div></details>
+    <details name="guide"><summary><i className="badge"><Icon name={icon} /></i><span>{title}</span></summary><div>{children}</div></details>
   );
   return (
     <>
@@ -192,10 +218,15 @@ function GuideBody({ s }: { s: State }) {
       <div className="rows">
         {can === 'prompt' && <Row icon="phone" title={t.install} onClick={install} />}
         {can === 'ios' && <Row icon="phone" title={t.install} note={t.installIos} />}
-        {s.hasTank && !underWay(s) && <Row icon="bin" tone="danger" title={sure ? t.eraseSure : t.erase} onClick={() => { if (sure) act.erase(); setSure(!sure); }} />}
+        {s.tanks.length > 0 && !treating(s) && <Row icon="bin" tone="danger" title={sure ? t.eraseSure : t.erase} onClick={() => { if (sure) act.erase(); setSure(!sure); }} />}
       </div>
     </>
   );
+}
+
+function DeleteTank({ s }: { s: State }) {
+  const [sure, setSure] = useState(false);
+  return <TextButton icon="bin" onClick={() => { if (sure) act.dropTank(); else setSure(true); }}>{sure ? w(s).eraseSure : w(s).deleteTank}</TextButton>;
 }
 
 export const SCREENS: Record<Step, Make> = {
@@ -208,40 +239,42 @@ export const SCREENS: Record<Step, Make> = {
   }),
 
   home(s) {
-    const t = w(s), mine = areasOf(s)[0], size = sizeOf(s), live = underWay(s);
+    const t = w(s), mine = areasOf(s)[0], tank = tankOf(s), size = sizeOf(s);
     const area = <Row icon="homes" tone={mine.alert ? 'alert' : ''} title={mine.alert ? t.areaAlert : fill(t.areaCard, { n: Math.min(5, mine.homes) })} note={t.areaSample} onClick={() => act.tab('area')} />;
-    if (!s.hasTank) {
+    if (!tank || !size) {
       return {
         space: [0.47, 0.37],
         body: <><h1 className="hello">{t.homeTitle}</h1><p className="lead">{t.noTank}</p>{area}</>,
-        foot: <Button onClick={act.begin}>{t.start}</Button>,
+        foot: <Button onClick={act.addTank}>{t.addTank}</Button>,
       };
     }
     return {
-      space: [0.42, 0.38],
+      space: [0.41, 0.35],
       body: (
         <>
+          <Tanks s={s} />
           <div className="top">
-            <div><h1>{t.myTank}</h1><p>{nice(size!)} {t.litresTab.toLowerCase()}</p></div>
-            {!live && <button type="button" className="edit" onClick={act.editTank}><Icon name="pen" />{t.edit}</button>}
+            <h1>{nice(size)} {t.litresTab.toLowerCase()}</h1>
+            {!tank.course && <button type="button" className="edit" onClick={act.editTank}><Icon name="pen" /><span>{t.edit}</span></button>}
           </div>
-          {live && <UnderWay s={s} />}
+          {tank.course && <UnderWay s={s} course={tank.course} />}
           {area}
           <h2>{t.pastDoses}</h2>
-          {s.past.length ? (
-            <ul className="past">{s.past.map((d) => (
+          {tank.past.length ? (
+            <ul className="past">{tank.past.map((d) => (
               <li key={d.at}><i className="badge"><Icon name={d.unit === 'ml' ? 'drop' : 'pill'} /></i><span>{fill(t.pastDose, { amount: amountWords(s.lang, d), litres: nice(d.litres) })}<small><When at={d.at} lang={s.lang} /></small></span></li>
             ))}</ul>
           ) : <p className="soft">{t.neverDosed}</p>}
         </>
       ),
-      foot: live ? null : <Button icon="drop" onClick={act.begin}>{t.newCame}</Button>,
+      foot: tank.course ? null : <Button icon="drop" onClick={act.begin}>{t.newCame}</Button>,
     };
   },
 
   area(s) {
     const t = w(s), areas = areasOf(s);
     return {
+      say: areas[0].alert ? { key: 'area' } : undefined,
       space: [0.34, 0.3],
       body: (
         <>
@@ -255,7 +288,6 @@ export const SCREENS: Record<Step, Make> = {
             </li>
           ))}</ul>
           <p className="fine">{t.areaSample}</p>
-          {areas[0].alert && <Listen lang={s.lang} what={{ key: 'area' }} />}
         </>
       ),
       foot: reportedToday(s) ? null : <Button onClick={act.report}>{t.report}</Button>,
@@ -264,8 +296,32 @@ export const SCREENS: Record<Step, Make> = {
 
   guide: (s) => ({ space: [0.26, 0.2], body: <GuideBody s={s} /> }),
 
+  name(s) {
+    const t = w(s), d = s.draft!, ready = (TANK_NAMES as readonly string[]).includes(d.name);
+    const typed = ready ? '' : d.name;
+    // Each ready name is offered once
+    const free = TANK_NAMES.filter((n) => !s.tanks.some((k) => k.name === n && k.id !== d.id));
+    return {
+      space: d.id ? [0.36, 0.24] : [0.42, 0.3],
+      body: (
+        <>
+          <h1>{t.whichTank}</h1>
+          <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) act.named(typed); }}>
+            <label className="name"><span>{t.typeName}</span><input dir="auto" value={typed} maxLength={24} autoComplete="off" enterKeyHint="next" onChange={(e) => act.naming(e.target.value)} /></label>
+          </form>
+        </>
+      ),
+      foot: (
+        <>
+          {typed.trim() ? <Button onClick={() => act.named(typed)}>{t.next}</Button> : <Answers onPick={act.named} options={free.map((n) => ({ value: n as string, text: t.tankNames[n], icon: 'tank' as const, on: d.name === n }))} />}
+          {d.id && <DeleteTank s={s} />}
+        </>
+      ),
+    };
+  },
+
   tank(s) {
-    const t = w(s), k = s.tank;
+    const t = w(s), k = s.draft!.tank;
     const slot = (id: 'gallons' | 'litres' | 'length' | 'width' | 'across' | 'depth', label: string): Slot => ({ id, label, value: k[id], onType: (v) => act.tank({ [id]: v }) });
     const slots = k.mode === 'gallons' ? [slot('gallons', t.gallonsTab)] : k.mode === 'litres' ? [slot('litres', t.litresTab)]
       : [...(k.shape === 'round' ? [slot('across', t.across)] : [slot('length', t.length), slot('width', t.width)]), slot('depth', t.fullDepth)];
@@ -281,54 +337,57 @@ export const SCREENS: Record<Step, Make> = {
           <NumberPad key={k.mode + k.shape} slots={slots} onDone={act.tankDone} back={t.back} />
         </>
       ),
-      foot: <Button onClick={act.tankDone}>{s.editing ? t.save : t.next}</Button>,
+      foot: <Button onClick={act.tankDone}>{t.save}</Button>,
     };
   },
 
   level(s) {
-    const t = w(s), litres = litresOf(s)!;
+    const t = w(s), litres = litresOf(s)!, d = doseOf(s);
+    // Said here while the water is being set, so nobody finds out at the end
+    const problem = d.ok ? '' : d.reason === 'tankSmall' ? fill(t.needWater, { litres: nice(leastWater(s.product.tabletMg)) })
+      : d.reason === 'volumeSmall' || d.reason === 'volumeLarge' || d.reason === 'volumeMissing' ? t[d.reason] : t.why[d.reason];
     return {
-      space: [0.5, 0.44],
+      space: [0.48, 0.4],
       body: (
         <>
           <h1>{t.levelTitle}</h1>
           <p className="huge mid">{nice(litres)} <span>{t.litresTab.toLowerCase()}</span></p>
           <input className="slide" type="range" min={0.05} max={1} step={0.05} value={s.share} onChange={(e) => act.share(Number(e.target.value))} aria-label={t.levelTitle} aria-valuetext={`${nice(litres)} ${t.litresTab}`} style={{ '--v': `${((s.share - 0.05) / 0.95) * 100}%` } as React.CSSProperties} />
           <div className="chips">{([[0.25, '¼'], [0.5, '½'], [0.75, '¾'], [1, t.full]] as const).map(([v, text]) => <button key={v} type="button" aria-pressed={s.share === v} onClick={() => act.share(v)}>{text}</button>)}</div>
-          <Bad s={s} />
-          <p className="soft">{t.newWater}</p>
+          <p className={problem ? 'bad' : 'soft'} role="status">{problem || t.newWater}</p>
         </>
       ),
-      foot: <Button onClick={act.levelDone}>{t.toProduct}</Button>,
+      foot: d.ok || d.reason === 'volumeSmall' ? <Button onClick={act.levelDone} off={!d.ok}>{t.toDose}</Button> : <Button kind="second" onClick={act.anotherProduct}>{t.useElse}</Button>,
     };
   },
 
   product(s) {
     const t = w(s), p = s.last;
     return {
-      space: [0.34, 0.25],
+      space: p ? [0.46, 0.36] : [0.46, 0.38],
       body: (
         <>
           <h1>{t.productTitle}</h1>
           <Bad s={s} />
-          {p && <Row icon="again" title={t.sameAgain} note={p.kind === 'bleach' ? `${t.bleach} · ${ltr(`${p.pct}%`)}` : `${t.tablet} · ${ltr(p.tabletSize === 'other' ? `${nice(Number(p.tabletMg))} mg` : `${p.tabletSize} g`)}`} onClick={act.sameAgain} />}
           {!p && <p>{t.productIntro}</p>}
-          <h2>{t.samplesTitle}</h2>
-          <div className="samples">{(Object.keys(SAMPLES) as SampleKey[]).map((key) => (
-            <button key={key} type="button" onClick={() => act.photo(null, key)}><Image src={SAMPLES[key].src} alt="" width={180} height={224} />{t[SAMPLES[key].words]}</button>
-          ))}</div>
+          <ul className="facts"><li><Icon name="drop" />{t.bleach}: {t.worksBleach}</li><li><Icon name="pill" />{t.tablet}: {t.worksTablet}</li></ul>
         </>
       ),
-      foot: <><CameraButton s={s} /><Button kind="second" icon="pen" onClick={() => act.byHand()}>{t.byHand}</Button></>,
+      foot: (
+        <>
+          {p && <Row icon="again" title={t.sameAgain} note={p.kind === 'bleach' ? `${t.bleach} · ${ltr(`${p.pct}%`)}` : `${t.tablet} · ${ltr(p.tabletSize === 'other' ? `${nice(Number(p.tabletMg))} mg` : `${p.tabletSize} g`)}`} onClick={act.sameAgain} />}
+          <PhotoButton s={s} /><Button kind="second" icon="pen" onClick={() => act.byHand()}>{t.byHand}</Button>
+        </>
+      ),
     };
   },
 
   reading: (s) => ({
-    space: [0.4, 0.3],
+    space: [0.3, 0.2],
     body: (
       <div className="reading" role="status">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a photo taken on this phone */}
-        <div className="scan">{s.photo && <img src={s.photo} alt="" />}<i /></div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a photo, not a page image */}
+        <div className="scan">{s.photo && <img src={s.photo} alt="" />}<i /><b /></div>
         <h1>{w(s).reading}</h1>
       </div>
     ),
@@ -336,35 +395,58 @@ export const SCREENS: Record<Step, Make> = {
 
   label(s) {
     const t = w(s), p = s.product, ask = s.asks[s.at];
-    const yesNo = (key: 'scented' | 'old' | 'forWater'): Screen => ({
-      space: [0.5, 0.42],
-      body: <><h1>{t[key]}</h1><Answers onPick={(v: 'yes' | 'no' | 'unsure') => act.answer({ [key]: v })} options={[{ value: 'yes', text: t.yes }, { value: 'no', text: t.no }, { value: 'unsure', text: t.unsure }]} /></>,
-    });
     const pad = (title: string, slot: Slot, onDone: () => void): Screen => ({
       fit: true,
       space: s.reading ? [0.24, 0.15] : [0.32, 0.23],
-      body: <><h1>{title}</h1><Seen s={s} /><Bad s={s} /><NumberPad slots={[slot]} onDone={onDone} back={t.back} /><TextButton onClick={act.noStrength}>{t.pctNone}</TextButton></>,
-      foot: <Button onClick={onDone}>{t.next}</Button>,
+      body: <><h1>{title}</h1>{s.message ? <Bad s={s} /> : <Seen s={s} />}<NumberPad slots={[slot]} onDone={onDone} back={t.back} /></>,
+      foot: <><TextButton onClick={act.noStrength}>{t.pctNone}</TextButton><Button onClick={onDone}>{t.next}</Button></>,
     });
+    const card = s.reading ? [0.14, 0.21] : [0, 0]; // room for what AI read
     switch (ask) {
       case 'kind': return {
-        space: [0.55, 0.47],
-        body: <><h1>{t.kind}</h1><Bad s={s} /><Answers onPick={(kind: 'bleach' | 'tablet' | 'other') => act.answer({ kind })} options={[{ value: 'bleach', text: t.bleach, icon: 'drop' }, { value: 'tablet', text: t.tablet, icon: 'pill' }, { value: 'other', text: t.other, icon: 'nomix' }]} /></>,
+        space: [0.53, 0.42],
+        body: <><h1>{t.kind}</h1><Bad s={s} /></>,
+        foot: <Answers onPick={act.kind} options={[{ value: 'bleach', text: t.bleach, note: t.worksBleach, icon: 'drop' }, { value: 'tablet', text: t.tablet, note: t.worksTablet, icon: 'pill' }, { value: 'other', text: t.other, icon: 'nomix' }]} />,
       };
+      // Everything that would rule the product out, on one screen, before any typing
+      case 'flags': {
+        const onlyAge = p.kind === 'bleach' ? p.scented === 'no' : p.forWater === 'yes';
+        const flags = {
+          mixed: { scented: 'yes' }, purpose: { forWater: 'no' }, old: { old: 'yes' }, unsure: { old: 'unsure' },
+        } as const;
+        type Flag = keyof typeof flags;
+        const first: { value: Flag; text: string; note?: string }[] = onlyAge ? [] : p.kind === 'bleach' ? [{ value: 'mixed', text: t.flagScented, note: t.flagScentedNote }] : [{ value: 'purpose', text: t.flagPurpose, note: t.flagPurposeNote }];
+        return {
+          space: [0.5 - card[0], 0.4 - card[1]],
+          body: <><h1>{onlyAge ? t.old : t.flagsTitle}</h1><Seen s={s} /></>,
+          foot: (
+            <>
+              <Answers onPick={(f: Flag) => act.flag(flags[f])} options={[...first, onlyAge ? { value: 'old', text: t.yes } : { value: 'old', text: t.flagOld, note: t.flagOldNote }, { value: 'unsure', text: onlyAge ? t.unsure : t.flagUnsure }]} />
+              <Button onClick={act.noFlags}>{onlyAge ? t.no : t.noneOf}</Button>
+            </>
+          ),
+        };
+      }
       case 'strength': return p.kind === 'tablet' ? {
-        space: s.reading ? [0.3, 0.24] : [0.36, 0.3],
-        body: <><h1>{t.sizeOfTablet}</h1><Seen s={s} /><Bad s={s} /><Answers onPick={act.tabletSize} options={[{ value: '8.68', text: ltr('8.68 g') }, { value: '1.67', text: ltr('1.67 g') }, { value: 'other', text: t.sizeOther }]} /><TextButton onClick={act.noStrength}>{t.pctNone}</TextButton></>,
+        space: [0.5 - card[0], 0.4 - card[1]],
+        body: <><h1>{t.sizeOfTablet}</h1>{s.message ? <Bad s={s} /> : <Seen s={s} />}</>,
+        foot: (
+          <>
+            <Answers onPick={act.tabletSize} options={[...Object.entries(TABLET_SIZES).sort((a, b) => b[1] - a[1]).map(([g, mg]) => ({ value: g, text: ltr(`${g} g`), note: fill(t.needs, { litres: nice(leastWater(mg)) }) })), { value: 'other', text: t.sizeOther }]} />
+            <TextButton onClick={act.noStrength}>{t.pctNone}</TextButton>
+          </>
+        ),
       } : pad(t.strengthTitle, { id: 'pct', label: t.pct, unit: '%', value: p.pct, onType: (pct) => act.product({ pct }) }, act.strengthDone);
-      case 'mg': return pad(t.mgTitle, { id: 'tabletMg', label: t.tabletMg, unit: 'mg', value: p.tabletMg, onType: (tabletMg) => act.product({ tabletMg }) }, act.mgDone);
-      default: return yesNo(ask);
+      default: return pad(t.mgTitle, { id: 'tabletMg', label: t.tabletMg, unit: 'mg', value: p.tabletMg, onType: (tabletMg) => act.product({ tabletMg }) }, act.mgDone);
     }
   },
 
   refuse(s) {
     const t = w(s);
     return {
-      space: [0.4, 0.32],
-      body: <><h1>{t.noTitle}</h1><p className="lead">{s.reason && t.why[s.reason]}</p>{s.reason && <Listen lang={s.lang} what={{ key: 'refuse', reason: s.reason }} />}<Seen s={s} /><h2>{t.insteadTitle}</h2><p>{t.instead}</p></>,
+      say: s.reason ? { key: 'refuse', reason: s.reason } : undefined,
+      space: [0.38, 0.28],
+      body: <><h1>{t.noTitle}</h1><p className="lead">{s.reason && t.why[s.reason]}</p><Seen s={s} /><h2>{t.insteadTitle}</h2><p>{t.instead}</p></>,
       foot: <Button onClick={act.anotherProduct}>{t.another}</Button>,
     };
   },
@@ -373,20 +455,20 @@ export const SCREENS: Record<Step, Make> = {
   test: (s) => check(s, true),
 
   dose(s) {
-    const t = w(s), d = doseOf(s) as Dose, again = s.dosesGiven > 0, litres = nice(litresOf(s)!);
+    const t = w(s), d = doseOf(s) as Dose, again = Boolean(courseOf(s)), litres = nice(litresOf(s)!);
     const measure = d.unit !== 'ml' ? '' : d.amount <= 150 ? fill(t.spoons, { n: halves(d.amount / 15) }) : t.jug;
     return {
-      space: [0.4, 0.3],
+      say: { key: 'dose', amount: d.amount, unit: d.unit, litres: Math.round(litresOf(s)!), last: again },
+      space: [0.38, 0.28],
       body: (
         <>
           <h1>{again ? t.doseAgainTitle : t.doseTitle}</h1>
           <Amount text={amountWords(s.lang, d)} />
           <p className="lead">{fill(t.doseInto, { litres })}{measure && <small>{measure}</small>}</p>
           {again && <p className="bad">{t.lastDose}</p>}
-          <Listen lang={s.lang} what={{ key: 'dose', amount: d.amount, unit: d.unit, litres: Math.round(litresOf(s)!), last: again }} />
           <Safety s={s} />
           <details>
-            <summary>{t.howTitle}</summary>
+            <summary><span>{t.howTitle}</span></summary>
             <p>{fill(t.howNeed, { litres, mg: nice(d.mgNeeded) })}</p>
             <p>{d.unit === 'ml' ? fill(t.howBleach, { pct: Number(s.product.pct), per: nice(d.mgPer) }) : fill(t.howTablet, { per: nice(d.mgPer) })}</p>
             <p>{fill(Math.abs(d.exact - d.amount) < 0.05 ? t.howExact : t.howDivide, { mg: nice(d.mgNeeded), per: nice(d.mgPer), exact: +d.exact.toFixed(1), amount: d.amount })}</p>
@@ -402,7 +484,7 @@ export const SCREENS: Record<Step, Make> = {
     const t = w(s);
     return {
       space: [0.5, 0.4],
-      body: <><h1>{t.waitTitle}</h1><Clock endAt={s.endAt} /><p className="lead">{t.waitIntro}</p><p className="soft">{t.leaveOk}</p></>,
+      body: <><h1>{t.waitTitle}</h1><Clock endAt={courseOf(s)?.endAt ?? 0} /><p className="lead">{t.waitIntro}</p><p className="soft">{t.leaveOk}</p></>,
       foot: <Button kind="second" onClick={act.waited}>{t.skip}</Button>,
     };
   },

@@ -132,6 +132,8 @@ export function checkSoFar(product: Partial<Product>): Result<Refusal> {
   if (strength === '' || strength === undefined) {
     if (product.scented === 'yes') return { ok: false, reason: 'scented' };
     if (product.kind === 'tablet' && product.forWater === 'no') return { ok: false, reason: 'purpose' };
+    if (product.old === 'yes') return { ok: false, reason: 'old' };
+    if ([product.scented, product.old, product.forWater].includes('unsure')) return { ok: false, reason: 'unsure' };
     return product.kind === 'other' ? { ok: false, reason: 'notChlorine' } : { ok: true };
   }
   return checkProduct({ ...product, scented: product.scented ?? 'no', old: product.old ?? 'no', forWater: product.forWater ?? 'yes' });
@@ -141,6 +143,12 @@ export function checkSoFar(product: Partial<Product>): Result<Refusal> {
 export function roundMl(ml: number): number {
   const to = ml >= 500 ? 10 : ml >= 50 ? 5 : 1;
   return Math.max(1, Math.round(ml / to) * to);
+}
+
+/** The least water one tablet may go into. Shown before the person picks a size, so it is never a late surprise. */
+export function leastWater(tabletMg: Num): number {
+  const mg = Number(tabletMg);
+  return positive(mg) ? Math.ceil(mg / RULES.maxTabletStep / 10) * 10 : 0;
 }
 
 /** One dose. The second dose, if needed, is always the same amount. */

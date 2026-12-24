@@ -1,7 +1,7 @@
 'use client';
 
 import { useFrame } from '@react-three/fiber';
-import { createContext, use, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as S from './shapes';
@@ -88,6 +88,20 @@ export function Bubbles({ on, radius, y, height }: { on: boolean; radius: number
     <instancedMesh ref={ref} args={[undefined, undefined, 30]} renderOrder={4} frustumCulled={false}>
       <sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#ffffff" transparent opacity={0.85} roughness={0.2} depthWrite={false} />
     </instancedMesh>
+  );
+}
+
+/** The tank's label, on a plate at its foot. */
+export function NamePlate({ name }: { name: string }) {
+  const [shown, setShown] = useState(name);
+  if (name && name !== shown) setShown(name); // keep the last name while the plate shrinks away
+  const texture = useMemo(() => S.printName(shown), [shown]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return (
+    <group>
+      <Block size={[1.62, 0.44, 0.07]} at={[0, 0, 0]} color="#ffc61a" round={0.034} rough={0.5} />
+      <mesh position={[0, 0, 0.0365]}><planeGeometry args={[1.54, 0.385]} /><meshStandardMaterial map={texture} transparent roughness={0.5} /></mesh>
+    </group>
   );
 }
 

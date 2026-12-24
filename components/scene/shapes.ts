@@ -176,3 +176,32 @@ export function printLabel({ name, line, big, band, body, ink }: Print, width: n
   document.fonts?.load(`800 40px ${family}`).then(draw).catch(() => {});
   return texture;
 }
+
+/** A tank's name for its plate. Shrinks to fit, and works in English and Urdu. */
+export function printName(name: string) {
+  const canvas = document.createElement('canvas'), width = 1024, height = 256;
+  canvas.width = width;
+  canvas.height = height;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const css = getComputedStyle(document.documentElement);
+  const urdu = /[\u0600-\u06ff]/.test(name);
+  const family = css.getPropertyValue(urdu ? '--font-urdu' : '--font-display').trim() || 'sans-serif';
+  const font = (size: number) => `${urdu ? 700 : 850} ${size}px ${family}`;
+  const draw = () => {
+    const c = canvas.getContext('2d')!;
+    c.clearRect(0, 0, width, height);
+    c.fillStyle = '#0b2a4a';
+    c.textAlign = 'center';
+    c.textBaseline = 'alphabetic';
+    let size = urdu ? 130 : 150;
+    for (c.font = font(size); c.measureText(name).width > width * 0.92 && size > 40; c.font = font(size)) size -= 6;
+    const m = c.measureText(name); // centre the letters themselves, since Urdu hangs far below its line
+    c.fillText(name, width / 2, height / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    texture.needsUpdate = true;
+  };
+  draw();
+  document.fonts?.load(font(40), name).then(draw).catch(() => {});
+  return texture;
+}
