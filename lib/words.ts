@@ -84,7 +84,7 @@ const en = {
   readFailed: 'The label could not be read. Take a closer photo, or type it in.',
   readOffline: 'Reading a photo needs the internet. Type the details in instead.',
 
-  aiStored: 'AI is not connected, so this reading was saved earlier.',
+  aiStored: 'AI did not answer, so this reading was saved earlier.',
   mismatchTablet: 'AI read {ai} mg of chlorine per tablet and you chose {typed} mg. Look at the label again and choose once more.',
   kind: 'What is it?', bleach: 'Liquid bleach', tablet: 'Tablets', other: 'Something else', cleaner: 'cleaner',
   pct: 'Sodium hypochlorite on the label (%)',
@@ -282,7 +282,7 @@ const ur: Words = {
   readFailed: 'لیبل پڑھا نہیں جا سکا۔ قریب سے تصویر لیں یا خود لکھیں۔',
   readOffline: 'تصویر پڑھنے کے لیے انٹرنیٹ چاہیے۔ تفصیل خود لکھیں۔',
 
-  aiStored: 'اے آئی منسلک نہیں، اس لیے یہ پہلے سے محفوظ ریڈنگ ہے۔',
+  aiStored: 'اے آئی نے جواب نہیں دیا، اس لیے یہ پہلے سے محفوظ ریڈنگ ہے۔',
   mismatchTablet: 'اے آئی نے ایک گولی میں {ai} ملی گرام کلورین پڑھی اور آپ نے {typed} چنی۔ لیبل دوبارہ دیکھ کر پھر چنیں۔',
   kind: 'یہ کیا ہے؟', bleach: 'مائع بلیچ', tablet: 'گولیاں', other: 'کچھ اور', cleaner: 'کلینر',
   pct: 'لیبل پر سوڈیم ہائپوکلورائٹ کتنے فیصد ہے؟',

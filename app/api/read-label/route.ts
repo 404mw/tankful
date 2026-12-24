@@ -23,8 +23,8 @@ const SCHEMA = {
   required: ['kind', 'product_name', 'strength_percent', 'tablet_grams', 'available_chlorine_mg', 'for_drinking_water', 'scented', 'added_cleaner'],
 };
 
-// Not every key can use every model, so a refusal moves on to the next one
-const MODELS = ['gemini-helium', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+// The quickest first. The others are tried only if it refuses, is busy or is too slow.
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-helium'];
 const FIELDS = `Answer with one JSON object and nothing else. It has these fields: ${SCHEMA.required.join(', ')}.`;
 
 const MAX_BASE64 = 4_000_000; // about 3 MB. The app sends far less.
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
   const picture = { type: 'image', data: image, mime_type: 'image/jpeg' };
   const models = process.env.GEMINI_LABEL_MODEL ? [process.env.GEMINI_LABEL_MODEL, ...MODELS] : MODELS;
-  const end = Date.now() + 21000, tried: string[] = [];
+  const end = Date.now() + 16000, tried: string[] = [];
   for (const model of new Set(models)) {
     for (const strict of [true, false]) {
       const left = end - Date.now();
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
           model,
           input: [{ type: 'text', text: strict ? PROMPT : `${PROMPT}\n${FIELDS}` }, picture],
           ...(strict && { response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA } }),
-        }, 'text', left);
+        }, 'text', Math.min(left, 8000));
         const json = (part.text ?? '').replace(/^\s*```(?:json)?|```\s*$/g, '');
         return Response.json({ reading: cleanReading(JSON.parse(json)), model });
       } catch (error) {

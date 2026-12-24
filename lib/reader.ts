@@ -57,12 +57,12 @@ async function shrink(blob: Blob): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.86).split(',')[1];
 }
 
-async function askServer(blob: Blob): Promise<Reading> {
+async function askServer(blob: Blob, ms: number): Promise<Reading> {
   const res = await fetch('/api/read-label', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ image: await shrink(blob) }),
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!res.ok) throw new Error(`label reader ${res.status}`);
   return cleanReading((await res.json()).reading);
@@ -74,7 +74,7 @@ async function askServer(blob: Blob): Promise<Reading> {
  */
 export async function readLabel(blob: Blob, demo: Demo | null): Promise<{ reading: Reading; saved: boolean }> {
   try {
-    return { reading: await askServer(blob), saved: false };
+    return { reading: await askServer(blob, demo ? 10000 : 20000), saved: false };
   } catch (error) {
     if (demo) return { reading: demo.saved, saved: true };
     throw error;
