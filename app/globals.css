@@ -326,3 +326,4 @@ summary::after { content: ''; flex: none; inline-size: 9px; block-size: 9px; mar
 
 /* The product screen is the same height in both languages */
 .scroll .facts li { line-height: 26px; }
+.scroll .facts .icon { margin: 0; }
