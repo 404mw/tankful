@@ -347,7 +347,7 @@ export const SCREENS: Record<Step, Make> = {
     const problem = d.ok ? '' : d.reason === 'tankSmall' ? fill(t.needWater, { litres: nice(leastWater(s.product.tabletMg)) })
       : d.reason === 'volumeSmall' || d.reason === 'volumeLarge' || d.reason === 'volumeMissing' ? t[d.reason] : t.why[d.reason];
     return {
-      space: [0.48, 0.4],
+      space: [0.48, 0.36],
       body: (
         <>
           <h1>{t.levelTitle}</h1>
@@ -364,7 +364,7 @@ export const SCREENS: Record<Step, Make> = {
   product(s) {
     const t = w(s), p = s.last;
     return {
-      space: p ? [0.46, 0.36] : [0.46, 0.38],
+      space: p ? [0.46, 0.35] : [0.46, 0.38],
       body: (
         <>
           <h1>{t.productTitle}</h1>

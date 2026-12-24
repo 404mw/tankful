@@ -107,7 +107,7 @@ h1:not(.hello, .both) { min-block-size: 42px; align-content: center; margin-bloc
 h1.hello { font-size: 35px; line-height: 1.04; }
 h1.both { display: grid; gap: 4px; margin: 0; text-align: center; }
 h2 { font-family: var(--font-display); font-weight: 750; font-size: 18px; line-height: 1.25; margin: 24px 0 10px; }
-[lang='ur'] :is(h1, h2) { font-family: var(--font-urdu); font-weight: 700; letter-spacing: 0; }
+[lang='ur'] :is(h1, h2) { font-family: var(--font-urdu), var(--font-body), serif; font-weight: 700; letter-spacing: 0; }
 [lang='ur'] h1, h1 [lang='ur'] { font-size: 23px; line-height: 42px; margin-block-end: 8px; letter-spacing: 0; }
 [lang='ur'] h1.hello { font-size: 28px; line-height: 1.9; }
 [lang='ur'] h2 { line-height: 1.9; margin-block: 16px 6px; }
