@@ -4,16 +4,22 @@
 
 Karachi homes are told to add one chlorine tablet per 1,000 gallons. The two common tablets differ about five times in strength, and nobody says what to do with only a bottle of bleach. Tankful answers that. Built for the Paani Alert track at CodeStorm Karachi Hack Day.
 
+**Try it: [tankful.marwix.dev](https://tankful.marwix.dev)**, best on a phone.
+
+![Three Tankful screens: a labelled water tank, a dose of 90 mL, and new water reported nearby](docs/cover.png)
+
 ## What it does
 
 1. **Tanks, once each.** Name each tank (Roof, Underground, Kitchen, or your own name) and enter its size, or measure it in feet. Each tank keeps its own timer and past doses.
 2. **Water check first.** New water came? Check it by smell or with a chlorine **test strip**: match the free chlorine pad to the chart on your pack and pick the number. If there is enough chlorine, it ends here.
-3. **Product.** Read the label with AI, type it in, or tap "Same as last time". Anything that rules a product out is asked on one screen, before any typing. The person types the strength, and it must agree with what AI read.
+3. **Product.** Read the label with AI, type it in, or tap "Same as last time". Anything that rules a product out is asked on one screen, before any typing. The person types the strength. If it differs from what AI read, the app asks them to look again and type it once more.
 4. **How much water.** Drag the water in the 3D tank. Only new water is dosed. If a tablet is too strong for that much water, the app says so while you drag.
 5. **Dose.** The amount in millilitres or tablets, with the working shown.
 6. **Wait and check again.** A 30-minute timer that survives a closed phone, then a second check by smell or strip.
 
 It refuses scented, weak, old, unlabelled or non-drinking-water products, and says why. It never suggests a third dose. When five homes in an area report new water within 24 hours, everyone there sees an alert.
+
+![Checking the water with a strip, AI reading a label, and a scented cleaner being refused](docs/check.png)
 
 ## Made for a phone
 
@@ -69,7 +75,7 @@ The area reports are made-up examples, labelled in the app. A report you add sta
 
 ## Built with
 
-Next.js, React, three.js and React Three Fiber. Every 3D model is made in code (`components/scene`), so there are no model files to download. Fonts: Anybody, Readex Pro and Noto Nastaliq Urdu, under the SIL Open Font License. Claude was used for research, planning and code.
+TypeScript, Next.js, React, three.js, React Three Fiber and the Google Gemini API, hosted on Vercel. Every 3D model is made in code (`components/scene`), so there are no model files to download. Fonts: Anybody, Readex Pro and Noto Nastaliq Urdu, under the SIL Open Font License. Claude was used for research, planning and code.
 
 ```
 lib/dose.ts          every number and rule
